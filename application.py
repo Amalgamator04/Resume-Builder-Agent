@@ -1,10 +1,16 @@
 import streamlit as st
+import json
 import os
+import tempfile
 from pathlib import Path
+from dotenv import load_dotenv
+from components.geminillm import call_gemini
 from components.llm_summary import get_llm_summary
 from components.llm_skills import get_llm_skills
 from components.llm_projects import get_llm_projects
 from main import create_resume
+
+load_dotenv()
 
 # Streamlit requires set_page_config to be called before any other Streamlit calls
 st.set_page_config(
@@ -14,7 +20,7 @@ st.set_page_config(
 )
 
 
-def main():
+def render_resume_builder():
     # Initialize session state for storing the generated filename and data
     if 'final_filename' not in st.session_state:
         st.session_state.final_filename = None
@@ -201,6 +207,78 @@ def main():
         
         st.markdown("---")
         st.markdown("**Made with ❤️ by Resume Builder Agent**")
+
+
+def render_gemini_prompt():
+    st.title("Gemini Prompt")
+    st.markdown("Send a prompt, optionally attach an image, and view or download Gemini's JSON response.")
+
+    with st.form("gemini_prompt_form"):
+        prompt = st.text_area(
+            "Prompt",
+            height=240,
+            placeholder="Describe the response you want. Include the required JSON keys and shape.",
+        )
+        uploaded_image = st.file_uploader(
+            "Optional image",
+            type=["png", "jpg", "jpeg", "webp"],
+            help="Attach an image for a multimodal prompt.",
+        )
+        submitted = st.form_submit_button("Send to Gemini", type="primary")
+
+    if submitted:
+        st.session_state.gemini_response = None
+        if not prompt.strip():
+            st.error("Enter a prompt before sending the request.")
+        elif not os.getenv("GEMINI_API_KEY"):
+            st.error("Set GEMINI_API_KEY in a local .env file before making a request.")
+        else:
+            temporary_image_path = None
+            try:
+                if uploaded_image is not None:
+                    with tempfile.NamedTemporaryFile(
+                        suffix=Path(uploaded_image.name).suffix,
+                        delete=False,
+                    ) as image_file:
+                        image_file.write(uploaded_image.getvalue())
+                        temporary_image_path = image_file.name
+
+                with st.spinner("Waiting for Gemini..."):
+                    st.session_state.gemini_response = call_gemini(
+                        prompt.strip(),
+                        image_path=temporary_image_path,
+                    )
+            except Exception as exc:
+                st.error(f"Gemini request failed: {exc}")
+            finally:
+                if temporary_image_path and os.path.exists(temporary_image_path):
+                    os.unlink(temporary_image_path)
+
+    response = st.session_state.get("gemini_response")
+    if response is not None:
+        st.subheader("JSON response")
+        st.json(response)
+        st.download_button(
+            "Download JSON",
+            data=json.dumps(response, indent=2, ensure_ascii=False),
+            file_name="gemini_response.json",
+            mime="application/json",
+        )
+
+
+def main():
+    if "gemini_response" not in st.session_state:
+        st.session_state.gemini_response = None
+
+    workspace = st.sidebar.radio(
+        "Workspace",
+        ["Resume Builder", "Gemini Prompt"],
+    )
+    if workspace == "Gemini Prompt":
+        render_gemini_prompt()
+    else:
+        render_resume_builder()
+
 
 if __name__ == "__main__":
     main()

@@ -1,6 +1,6 @@
-from llmconnections import LLMConnections
+
 from components.geminillm import call_gemini
-llm=LLMConnections()
+
 
 def get_llm_skills(JD_DETAILS):
     import os

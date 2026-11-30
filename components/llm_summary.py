@@ -1,7 +1,6 @@
 
-from llmconnections import LLMConnections
 from components.geminillm import call_gemini
-llm=LLMConnections()
+
 
 def get_llm_summary(JD_DETAILS):
 # Open the file in read mode
